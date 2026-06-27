@@ -9,6 +9,9 @@ import { prisma } from './lib/db.js'
 import { transformQueue } from './lib/queue.js'
 import { logger } from './lib/logger.js'
 import { loginAdmin, verifyAdminToken, hashApiKey } from './lib/admin-auth.js'
+import { validateJsonataExpression, JsonataValidationError } from './lib/jsonata-validator.js'
+import { logMappingChange, getMappingAuditTrail } from './lib/mapping-audit.js'
+import { purgeExpiredPii, getRetentionHours } from './lib/pii-retention.js'
 
 const PORT = parseInt(process.env.PORT || '3000', 10)
 const VALID_API_KEYS = new Set((process.env.INGEST_API_KEYS || '').split(',').filter(Boolean))
@@ -160,6 +163,19 @@ async function start() {
       return reply.code(400).send({ error: 'resource_type and rules are required' })
     }
 
+    // SEC-S2: validate JSONata expression before saving
+    try {
+      await validateJsonataExpression(rules)
+    } catch (err) {
+      if (err instanceof JsonataValidationError) {
+        return reply.code(422).send({
+          error: err.message,
+          code: err.code,
+        })
+      }
+      throw err
+    }
+
     // Find latest version for this rs_id + resource_type
     const latest = await prisma.mappingRule.findFirst({
       where: { rs_id: rsId, resource_type: resourceType },
@@ -180,6 +196,14 @@ async function start() {
         version,
         is_active: true,
       },
+    })
+    // SEC-S4: audit trail
+    await logMappingChange({
+      action: 'created',
+      rsId,
+      resourceType,
+      version,
+      adminUsername: (req as any).adminSession?.username,
     })
     req.log.info({ rsId, resourceType, version }, 'mapping rule created')
     return reply.code(201).send({
@@ -248,6 +272,15 @@ async function start() {
       where: { id: target.id },
       data: { is_active: true },
     })
+    // SEC-S4: audit trail
+    await logMappingChange({
+      action: 'rolled_back',
+      rsId,
+      resourceType,
+      version,
+      adminUsername: (req as any).adminSession?.username,
+      detail: `Rolled back to version ${version}`,
+    })
     req.log.info({ rsId, resourceType, version }, 'mapping rule rolled back')
     return reply.send({ id: target.id, version, is_active: true, rolled_back: true })
   })
@@ -277,6 +310,32 @@ async function start() {
   await app.register(fastifyStatic, {
     root: path.join(__dirname, '..', 'dashboard'),
     prefix: '/admin',
+  })
+
+  // ─── SEC-S3: PII retention — manual purge trigger + status ───
+  app.get('/api/v1/admin/pii-retention', async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    return reply.send({
+      retention_hours: getRetentionHours(),
+      message: `PII in SUCCESS jobs older than ${getRetentionHours()}h will be purged`,
+    })
+  })
+
+  app.post('/api/v1/admin/pii-retention/purge', async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const purgedCount = await purgeExpiredPii()
+    return reply.send({
+      purged_count: purgedCount,
+      triggered_by: (req as any).adminSession?.username,
+    })
+  })
+
+  // ─── SEC-S4: Audit trail for mapping rule changes ───
+  app.get('/api/v1/admin/mapping-audit/:rsId/:resourceType', async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const { rsId, resourceType } = req.params as { rsId: string; resourceType: string }
+    const trail = await getMappingAuditTrail(rsId, resourceType)
+    return reply.send({ audit_trail: trail })
   })
 
   app.get('/health', async () => ({ status: 'ok' }))

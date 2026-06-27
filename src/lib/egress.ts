@@ -15,6 +15,14 @@ import { redis } from './queue.js'
 import { prisma } from './db.js'
 import { logger } from './logger.js'
 
+// ─── SEC-S1: TLS enforcement ────────────────────────────
+// All egress calls must use HTTPS in production.
+function assertTlsEnforced(url: string): void {
+  if (process.env.NODE_ENV === 'production' && !url.startsWith('https://')) {
+    throw new Error(`SEC-S1 violation: egress URL must use HTTPS in production: ${url}`)
+  }
+}
+
 // ─── Config ──────────────────────────────────────────────
 const AUTH_URL = process.env.SATUSEHAT_AUTH_URL || ''
 const CLIENT_ID = process.env.SATUSEHAT_CLIENT_ID || ''
@@ -72,6 +80,9 @@ async function getOAuthToken(): Promise<string> {
       // Corrupted cache, fall through to fetch new token
     }
   }
+
+  // SEC-S1: enforce HTTPS in production
+  assertTlsEnforced(AUTH_URL)
 
   // Fetch new token via client-credentials flow
   const body = new URLSearchParams({
@@ -338,6 +349,8 @@ export async function sendToSatusehat(req: EgressRequest): Promise<EgressResult>
   const accessToken = await getOAuthToken()
 
   const requestUrl = `${API_BASE_URL}/${resourceType}`
+  // SEC-S1: enforce HTTPS in production
+  assertTlsEnforced(requestUrl)
   let response: Response
   try {
     response = await fetch(requestUrl, {

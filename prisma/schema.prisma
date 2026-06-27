@@ -84,6 +84,21 @@ model ApiKey {
   @@map("api_keys")
 }
 
+model MappingAuditLog {
+  id           BigInt   @id @default(autoincrement())
+  created_at   DateTime @default(now())
+  action       String   // created | rolled_back | updated
+  rs_id        String
+  resource_type String
+  version      Int
+  admin_id     String?
+  admin_username String?
+  detail       String?
+
+  @@index([rs_id, resource_type, created_at])
+  @@map("mapping_audit_logs")
+}
+
 enum IncomingPayloadStatus {
   PENDING
   PROCESSING
