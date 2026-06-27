@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapping Builder — SATUSEHAT Bridge</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f3f4f6; color: #1f2937; }
+    .nav { background: #1e3a5f; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .nav h1 { font-size: 1.25rem; }
+    .nav a { color: white; text-decoration: none; margin-right: 1rem; }
+    .container { max-width: 1400px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: white; border-radius: 8px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1.5rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    h2 { margin-bottom: 1rem; }
+    h3 { margin-bottom: 0.5rem; font-size: 0.875rem; color: #6b7280; text-transform: uppercase; }
+    label { font-size: 0.875rem; color: #374151; margin-bottom: 0.25rem; display: block; }
+    input, select, textarea { width: 100%; padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 4px; font-family: inherit; }
+    textarea { font-family: 'Courier New', monospace; font-size: 0.8rem; min-height: 300px; resize: vertical; }
+    textarea.payload { min-height: 200px; }
+    .btn { padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.875rem; }
+    .btn-primary { background: #3b82f6; color: white; }
+    .btn-success { background: #10b981; color: white; }
+    .btn-secondary { background: #6b7280; color: white; }
+    .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+    .row { display: flex; gap: 0.5rem; align-items: end; margin-bottom: 1rem; }
+    .field { flex: 1; }
+    .badge { padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+    .badge-active { background: #d1fae5; color: #065f46; }
+    .badge-inactive { background: #f3f4f6; color: #6b7280; }
+    pre { background: #1f2937; color: #e5e7eb; padding: 1rem; border-radius: 4px; overflow: auto; font-size: 0.8rem; max-height: 400px; }
+    .error-msg { color: #ef4444; font-size: 0.8rem; margin-top: 0.5rem; }
+    .success-msg { color: #10b981; font-size: 0.8rem; margin-top: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
+    th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid #e5e7eb; font-size: 0.85rem; }
+    .hidden { display: none; }
+    .helper { font-size: 0.75rem; color: #6b7280; margin-top: 0.25rem; }
+    .field-row { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; align-items: center; }
+    .field-row input { flex: 1; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <h1><a href="/admin/">← Dashboard</a> Mapping Builder</h1>
+    <div>
+      <button class="btn btn-secondary btn-sm" onclick="loadMapping()">Load Active</button>
+      <button class="btn btn-primary btn-sm" onclick="saveMapping()">Save New Version</button>
+    </div>
+  </nav>
+
+  <div class="container">
+    <!-- Config -->
+    <div class="card">
+      <h2>Mapping Configuration</h2>
+      <div class="row">
+        <div class="field">
+          <label>RS ID</label>
+          <input id="cfg-rs-id" type="text" value="default">
+        </div>
+        <div class="field">
+          <label>Resource Type</label>
+          <select id="cfg-resource-type">
+            <option value="patient">patient</option>
+            <option value="encounter">encounter</option>
+            <option value="observation">observation</option>
+            <option value="condition">condition</option>
+            <option value="procedure">procedure</option>
+          </select>
+        </div>
+        <div class="field">
+          <button class="btn btn-secondary" onclick="loadVersions()">Load Versions</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Editor -->
+    <div class="card">
+      <h2>JSONata Expression Editor <span id="version-badge" class="badge badge-inactive hidden"></span></h2>
+      <div class="grid2">
+        <div>
+          <h3>JSONata Mapping Expression</h3>
+          <textarea id="editor-rules" placeholder="{ 'resourceType': 'Patient', 'id': id, ... }"></textarea>
+          <div class="helper">
+            Reference: <code>id</code>, <code>nama_depan</code>, <code>jenis_kelamin = 'L' ? 'male' : 'female'</code>
+          </div>
+        </div>
+        <div>
+          <h3>Sample SIMRS Payload (for testing)</h3>
+          <textarea id="editor-payload" class="payload" placeholder='{"id":"p1","nama_depan":"Budi",...}'></textarea>
+          <button class="btn btn-success btn-sm" style="margin-top: 0.5rem;" onclick="testMapping()">▶ Test (Dry Run)</button>
+        </div>
+      </div>
+      <div id="test-result" class="hidden" style="margin-top: 1rem;">
+        <h3>Result</h3>
+        <pre id="test-output"></pre>
+      </div>
+      <div id="test-error" class="error-msg hidden"></div>
+      <div id="save-msg" class="success-msg hidden"></div>
+    </div>
+
+    <!-- Version History (TRF-S5) -->
+    <div class="card">
+      <h2>Version History & Rollback (TRF-S5)</h2>
+      <table>
+        <thead><tr><th>Version</th><th>Status</th><th>Created</th><th>Updated</th><th>Action</th></tr></thead>
+        <tbody id="versions-tbody">
+          <tr><td colspan="5" style="text-align: center; color: #6b7280;">Click "Load Versions" to see history</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Quick Reference -->
+    <div class="card">
+      <h2>JSONata Quick Reference</h2>
+      <div class="grid2">
+        <div>
+          <h3>Field Mapping</h3>
+          <pre>'id': id,
+'family': nama_belakang,
+'given': [nama_depan]</pre>
+        </div>
+        <div>
+          <h3>Conditional</h3>
+          <pre>'gender': jenis_kelamin = 'L' ? 'male' : 'female'</pre>
+        </div>
+        <div>
+          <h3>Constant</h3>
+          <pre>'resourceType': 'Patient',
+'use': 'official'</pre>
+        </div>
+        <div>
+          <h3>Nested Object</h3>
+          <pre>'name': [{
+  'family': nama_belakang,
+  'given': [nama_depan]
+}]</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin.replace(/:\d+$/, ':3000') + '/api/v1'
+    let token = sessionStorage.getItem('admin_token')
+
+    if (!token) {
+      alert('Please login first at /admin/')
+      window.location.href = '/admin/'
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${API}${path}`, {
+        ...opts,
+        headers: { ...opts.headers, 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+      })
+      if (res.status === 401) { window.location.href = '/admin/'; throw new Error('Session expired') }
+      return res
+    }
+
+    async function loadMapping() {
+      const rsId = document.getElementById('cfg-rs-id').value
+      const resourceType = document.getElementById('cfg-resource-type').value
+      try {
+        const res = await api(`/mapping-rules/${rsId}/${resourceType}`)
+        if (!res.ok) {
+          const err = await res.json()
+          alert(err.error || 'Not found')
+          return
+        }
+        const data = await res.json()
+        document.getElementById('editor-rules').value = typeof data.rules === 'string'
+          ? data.rules : JSON.stringify(data.rules, null, 2)
+        const badge = document.getElementById('version-badge')
+        badge.textContent = `v${data.version} (active)`
+        badge.className = 'badge badge-active'
+        badge.classList.remove('hidden')
+      } catch (err) {
+        alert('Load failed: ' + err.message)
+      }
+    }
+
+    async function loadVersions() {
+      const rsId = document.getElementById('cfg-rs-id').value
+      const resourceType = document.getElementById('cfg-resource-type').value
+      const res = await api(`/admin/mapping-rules/${rsId}/${resourceType}/versions`)
+      const data = await res.json()
+      const tbody = document.getElementById('versions-tbody')
+      tbody.innerHTML = (data.versions || []).map(v => `
+        <tr>
+          <td>v${v.version}</td>
+          <td>${v.is_active ? '<span class="badge badge-active">active</span>' : '<span class="badge badge-inactive">inactive</span>'}</td>
+          <td>${new Date(v.created_at).toLocaleString('id-ID')}</td>
+          <td>${new Date(v.updated_at).toLocaleString('id-ID')}</td>
+          <td>${v.is_active ? '' : `<button class="btn btn-secondary btn-sm" onclick="rollbackTo(${v.version})">Rollback</button>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No versions found</td></tr>'
+    }
+
+    async function rollbackTo(version) {
+      if (!confirm(`Rollback to version ${version}?`)) return
+      const rsId = document.getElementById('cfg-rs-id').value
+      const resourceType = document.getElementById('cfg-resource-type').value
+      await api(`/admin/mapping-rules/${rsId}/${resourceType}/rollback`, {
+        method: 'POST', body: JSON.stringify({ version })
+      })
+      loadVersions()
+      loadMapping()
+    }
+
+    async function testMapping() {
+      const rules = document.getElementById('editor-rules').value
+      let samplePayload
+      try {
+        samplePayload = JSON.parse(document.getElementById('editor-payload').value)
+      } catch {
+        showTestError('Sample payload is not valid JSON')
+        return
+      }
+
+      const res = await api('/admin/mapping-rules/test', {
+        method: 'POST',
+        body: JSON.stringify({ rules, sample_payload: samplePayload })
+      })
+      const data = await res.json()
+
+      const resultDiv = document.getElementById('test-result')
+      const errorDiv = document.getElementById('test-error')
+      const output = document.getElementById('test-output')
+
+      if (data.success) {
+        errorDiv.classList.add('hidden')
+        resultDiv.classList.remove('hidden')
+        output.textContent = JSON.stringify(data.result, null, 2)
+      } else {
+        resultDiv.classList.add('hidden')
+        errorDiv.textContent = 'Error: ' + data.error
+        errorDiv.classList.remove('hidden')
+      }
+    }
+
+    async function saveMapping() {
+      const rsId = document.getElementById('cfg-rs-id').value
+      const resourceType = document.getElementById('cfg-resource-type').value
+      const rules = document.getElementById('editor-rules').value
+      try {
+        JSON.parse(rules) // validate it's valid JSON or JSONata string
+      } catch {
+        // Could be JSONata expression string, that's OK
+      }
+      const res = await api('/mapping-rules', {
+        method: 'POST',
+        body: JSON.stringify({ rs_id: rsId, resource_type: resourceType, rules })
+      })
+      const data = await res.json()
+      const msg = document.getElementById('save-msg')
+      if (res.ok) {
+        msg.textContent = `✓ Saved as v${data.version} (now active)`
+        msg.className = 'success-msg'
+        loadVersions()
+      } else {
+        msg.textContent = `✗ ${data.error || 'Save failed'}`
+        msg.className = 'error-msg'
+      }
+      msg.classList.remove('hidden')
+    }
+
+    function showTestError(msg) {
+      const errorDiv = document.getElementById('test-error')
+      const resultDiv = document.getElementById('test-result')
+      resultDiv.classList.add('hidden')
+      errorDiv.textContent = msg
+      errorDiv.classList.remove('hidden')
+    }
+
+    // Load sample payload on page load
+    document.getElementById('editor-payload').value = JSON.stringify({
+      id: 'patient-001',
+      nama_depan: 'Budi',
+      nama_belakang: 'Santoso',
+      jenis_kelamin: 'L',
+      tanggal_lahir: '1990-05-15',
+      no_hp: '081234567890',
+      nik: '3171234567890001',
+      alamat: 'Jl. Merdeka No. 10',
+      kota: 'Jakarta',
+      kode_pos: '10110'
+    }, null, 2)
+  </script>
+</body>
+</html>

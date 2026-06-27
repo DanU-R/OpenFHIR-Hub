@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model IncomingPayload {
+  id              String                @id @default(uuid())
+  job_id          String                @unique @default(uuid())
+  rs_id           String
+  resource_type   String
+  raw_payload     Json
+  status          IncomingPayloadStatus @default(PENDING)
+  retry_count     Int                   @default(0)
+  max_retries     Int                   @default(5)
+  error_message   String?
+  fhir_resource_id String?
+  dead_lettered   Boolean               @default(false)
+  dead_letter_reason String?
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @updatedAt
+
+  @@index([rs_id, status])
+  @@index([status, created_at])
+  @@index([dead_lettered, created_at])
+  @@map("incoming_payloads")
+}
+
+model MappingRule {
+  id            String   @id @default(uuid())
+  rs_id         String
+  resource_type String
+  rules         Json
+  version       Int      @default(1)
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@unique([rs_id, resource_type, version])
+  @@index([rs_id, resource_type, is_active])
+  @@map("mapping_rules")
+}
+
+model EgressAuditLog {
+  id            BigInt   @id @default(autoincrement())
+  created_at    DateTime @default(now())
+  rs_id         String
+  resource_type String
+  job_id        String
+  request_url   String
+  response_code Int
+  response_body Json?
+  duration_ms   Int
+
+  @@index([rs_id, created_at])
+  @@index([job_id])
+  @@map("egress_audit_logs")
+}
+
+model AdminUser {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  password_hash String
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@map("admin_users")
+}
+
+model ApiKey {
+  id          String   @id @default(uuid())
+  rs_id       String
+  key_hash    String   @unique
+  key_preview String   // first 8 chars for display
+  label       String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  revoked_at  DateTime?
+
+  @@index([rs_id, is_active])
+  @@map("api_keys")
+}
+
+enum IncomingPayloadStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+}

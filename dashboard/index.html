@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SATUSEHAT Bridge — Admin Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f3f4f6; color: #1f2937; }
+    .nav { background: #1e3a5f; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .nav h1 { font-size: 1.25rem; }
+    .nav button { background: transparent; color: white; border: 1px solid white; padding: 0.4rem 1rem; border-radius: 4px; cursor: pointer; }
+    .container { max-width: 1200px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: white; border-radius: 8px; padding: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+    .stat { text-align: center; }
+    .stat .num { font-size: 2rem; font-weight: bold; }
+    .stat .label { color: #6b7280; font-size: 0.875rem; }
+    .green { color: #10b981; }
+    .red { color: #ef4444; }
+    .yellow { color: #f59e0b; }
+    .blue { color: #3b82f6; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid #e5e7eb; }
+    th { color: #6b7280; font-size: 0.75rem; text-transform: uppercase; }
+    .badge { padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; }
+    .badge-success { background: #d1fae5; color: #065f46; }
+    .badge-failed { background: #fee2e2; color: #991b1b; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-processing { background: #dbeafe; color: #1e40af; }
+    .btn { padding: 0.5rem 1rem; border: none; border-radius: 4px; cursor: pointer; font-size: 0.875rem; }
+    .btn-primary { background: #3b82f6; color: white; }
+    .btn-danger { background: #ef4444; color: white; }
+    .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+    input { padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 4px; width: 100%; }
+    .login { max-width: 400px; margin: 5rem auto; }
+    .hidden { display: none; }
+    .error { color: #ef4444; margin-top: 0.5rem; font-size: 0.875rem; }
+    .mono { font-family: 'Courier New', monospace; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="card login">
+    <h2 style="margin-bottom: 1rem;">Admin Login</h2>
+    <div style="margin-bottom: 1rem;">
+      <label>Username</label>
+      <input id="login-username" type="text" value="admin">
+    </div>
+    <div style="margin-bottom: 1rem;">
+      <label>Password</label>
+      <input id="login-password" type="password">
+    </div>
+    <button class="btn btn-primary" onclick="doLogin()" style="width: 100%;">Login</button>
+    <div id="login-error" class="error"></div>
+  </div>
+
+  <!-- Dashboard View -->
+  <div id="dashboard-view" class="hidden">
+    <nav class="nav">
+      <h1>SATUSEHAT Bridge</h1>
+      <div>
+        <a href="/admin/mapping-builder.html" style="color: white; margin-right: 1rem;">Mapping Builder</a>
+        <button onclick="refreshData()">Refresh</button>
+        <button onclick="logout()">Logout</button>
+      </div>
+    </nav>
+
+    <div class="container">
+      <!-- Metrics -->
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">Metrics</h2>
+        <div class="grid" id="metrics-grid">
+          <div class="stat"><div class="num blue" id="m-total">-</div><div class="label">Total Jobs</div></div>
+          <div class="stat"><div class="num green" id="m-success">-</div><div class="label">Success</div></div>
+          <div class="stat"><div class="num red" id="m-failed">-</div><div class="label">Failed</div></div>
+          <div class="stat"><div class="num yellow" id="m-pending">-</div><div class="label">Pending</div></div>
+          <div class="stat"><div class="num" id="m-rate">-</div><div class="label">Success Rate</div></div>
+          <div class="stat"><div class="num red" id="m-dlq">-</div><div class="label">Dead-Lettered</div></div>
+        </div>
+      </div>
+
+      <!-- Jobs -->
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">Recent Jobs</h2>
+        <table>
+          <thead><tr><th>Job ID</th><th>Resource</th><th>Status</th><th>Retries</th><th>Error</th><th>Created</th><th>Action</th></tr></thead>
+          <tbody id="jobs-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- API Keys (ADM-S4) -->
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">API Keys</h2>
+        <div style="margin-bottom: 1rem; display: flex; gap: 0.5rem;">
+          <input id="new-key-label" type="text" placeholder="Label (optional)">
+          <button class="btn btn-primary" onclick="generateApiKey()">Generate New Key</button>
+        </div>
+        <div id="new-key-display" class="mono" style="background: #fef3c7; padding: 0.5rem; margin-bottom: 1rem; display: none;"></div>
+        <table>
+          <thead><tr><th>Preview</th><th>Label</th><th>RS ID</th><th>Created</th><th>Action</th></tr></thead>
+          <tbody id="keys-tbody"></tbody>
+        </table>
+      </div>
+
+      <!-- Top Errors (ADM-S5) -->
+      <div class="card">
+        <h2 style="margin-bottom: 1rem;">Top Errors</h2>
+        <table>
+          <thead><tr><th>Error</th><th>Count</th></tr></thead>
+          <tbody id="errors-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = window.location.origin.replace(/:\d+$/, ':3000') + '/api/v1'
+    let token = sessionStorage.getItem('admin_token')
+
+    if (token) showDashboard()
+
+    async function doLogin() {
+      const username = document.getElementById('login-username').value
+      const password = document.getElementById('login-password').value
+      try {
+        const res = await fetch(`${API}/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        })
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error || 'Login failed')
+        token = data.token
+        sessionStorage.setItem('admin_token', token)
+        showDashboard()
+      } catch (err) {
+        document.getElementById('login-error').textContent = err.message
+      }
+    }
+
+    function logout() {
+      sessionStorage.removeItem('admin_token')
+      token = null
+      location.reload()
+    }
+
+    function showDashboard() {
+      document.getElementById('login-view').classList.add('hidden')
+      document.getElementById('dashboard-view').classList.remove('hidden')
+      refreshData()
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(`${API}${path}`, {
+        ...opts,
+        headers: { ...opts.headers, 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+      })
+      if (res.status === 401) { logout(); throw new Error('Session expired') }
+      return res
+    }
+
+    async function refreshData() {
+      try {
+        const [metricsRes, jobsRes, keysRes] = await Promise.all([
+          api('/admin/metrics'),
+          api('/jobs?limit=20'),
+          api('/admin/api-keys'),
+        ])
+        const metrics = await metricsRes.json()
+        const jobs = await jobsRes.json()
+        const keys = await keysRes.json()
+        renderMetrics(metrics)
+        renderJobs(jobs.jobs || [])
+        renderKeys(keys.api_keys || [])
+      } catch (err) {
+        console.error('Refresh failed:', err)
+      }
+    }
+
+    function renderMetrics(m) {
+      document.getElementById('m-total').textContent = m.totals.total
+      document.getElementById('m-success').textContent = m.totals.success
+      document.getElementById('m-failed').textContent = m.totals.failed
+      document.getElementById('m-pending').textContent = m.totals.pending + m.totals.processing
+      document.getElementById('m-rate').textContent = m.overall_success_rate + '%'
+      document.getElementById('m-dlq').textContent = m.totals.dead_lettered
+      const tbody = document.getElementById('errors-tbody')
+      tbody.innerHTML = (m.top_errors || []).map(e =>
+        `<tr><td class="mono">${(e.error || '').slice(0, 80)}</td><td>${e.count}</td></tr>`
+      ).join('') || '<tr><td colspan="2">No errors</td></tr>'
+    }
+
+    function renderJobs(jobs) {
+      const tbody = document.getElementById('jobs-tbody')
+      tbody.innerHTML = jobs.map(j => {
+        const badge = `badge-${j.status.toLowerCase()}`
+        const canRetry = j.status === 'FAILED'
+        return `<tr>
+          <td class="mono">${j.job_id.slice(0, 8)}...</td>
+          <td>${j.resource_type}</td>
+          <td><span class="badge ${badge}">${j.status}</span></td>
+          <td>${j.retry_count}</td>
+          <td class="mono" style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${(j.error_message || '').slice(0, 50)}</td>
+          <td>${new Date(j.created_at).toLocaleString('id-ID')}</td>
+          <td>${canRetry ? `<button class="btn btn-primary btn-sm" onclick="retryJob('${j.job_id}')">Retry</button>` : ''}</td>
+        </tr>`
+      }).join('') || '<tr><td colspan="7">No jobs</td></tr>'
+    }
+
+    function renderKeys(keys) {
+      const tbody = document.getElementById('keys-tbody')
+      tbody.innerHTML = keys.map(k =>
+        `<tr>
+          <td class="mono">${k.key_preview}</td>
+          <td>${k.label || '-'}</td>
+          <td>${k.rs_id}</td>
+          <td>${new Date(k.created_at).toLocaleString('id-ID')}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="revokeKey('${k.id}')">Revoke</button></td>
+        </tr>`
+      ).join('') || '<tr><td colspan="5">No API keys</td></tr>'
+    }
+
+    async function retryJob(jobId) {
+      if (!confirm(`Retry job ${jobId.slice(0, 8)}...?`)) return
+      await api(`/jobs/${jobId}/retry`, { method: 'POST' })
+      refreshData()
+    }
+
+    async function generateApiKey() {
+      const label = document.getElementById('new-key-label').value
+      const res = await api('/admin/api-keys', { method: 'POST', body: JSON.stringify({ label }) })
+      const data = await res.json()
+      const display = document.getElementById('new-key-display')
+      display.textContent = `New API Key (copy now, shown only once): ${data.key}`
+      display.style.display = 'block'
+      refreshData()
+    }
+
+    async function revokeKey(id) {
+      if (!confirm('Revoke this API key?')) return
+      await api(`/admin/api-keys/${id}`, { method: 'DELETE' })
+      refreshData()
+    }
+
+    // Auto-refresh every 10s (ADM-S2 real-time)
+    setInterval(() => { if (token) refreshData() }, 10000)
+  </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "id": "patient-001",
+  "nama_depan": "Budi",
+  "nama_belakang": "Santoso",
+  "jenis_kelamin": "L",
+  "tanggal_lahir": "1990-05-15",
+  "no_hp": "081234567890",
+  "nik": "3171234567890001",
+  "alamat": "Jl. Merdeka No. 10",
+  "kota": "Jakarta",
+  "kode_pos": "10110"
+}

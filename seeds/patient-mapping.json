@@ -1,0 +1,5 @@
+{
+  "resource_type": "patient",
+  "description": "Sample JSONata mapping: SIMRS patient payload to FHIR Patient resource. Stored as JSONata expression string.",
+  "rules": "{ 'resourceType': 'Patient', 'id': id, 'name': [{ 'use': 'official', 'family': nama_belakang, 'given': [nama_depan] }], 'gender': jenis_kelamin = 'L' ? 'male' : (jenis_kelamin = 'P' ? 'female' : 'unknown'), 'birthDate': tanggal_lahir, 'telecom': [{ 'system': 'phone', 'value': no_hp, 'use': 'mobile' }], 'identifier': [{ 'system': 'http://example.org/simrs/nik', 'value': nik }], 'address': [{ 'line': [alamat], 'city': kota, 'postalCode': kode_pos }] }"
+}
